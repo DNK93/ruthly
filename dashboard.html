@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dashboard · Ruthly</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<script src="assets/data.js"></script>
+<script src="assets/app.js"></script>
+<script>
+const ctx = APP.mount('dashboard.html', 'Dashboard');
+if (ctx) {
+  const me = RU.person(ctx.session.personId);
+  const fam = RU.family();
+  const people = RU.people();
+  const photos = RU.media().filter(m => m.kind === 'photo').length;
+  const stories = RU.stories().length;
+  const pending = RU.requests().filter(r => r.routedTo === ctx.session.personId && r.status === 'pending');
+  const unconfirmed = RU.rels().filter(r => r.verification === 'unverified').length;
+
+  // Upcoming birthdays for living people, next 60 days
+  const today = new Date();
+  const soon = people.filter(p => !RU.isDeceased(p) && p.birthDate).map(p => {
+    const b = new Date(p.birthDate);
+    let next = new Date(today.getFullYear(), b.getMonth(), b.getDate());
+    if (next < new Date(today.getFullYear(), today.getMonth(), today.getDate())) next.setFullYear(today.getFullYear() + 1);
+    return { p, next, days: Math.round((next - today) / 86400000) };
+  }).filter(x => x.days <= 60).sort((a, b) => a.next - b.next).slice(0, 4);
+
+  const feed = [];
+  RU.media().slice(0, 2).forEach(m => feed.push({ id: m.personId, text: 'A photo was added to ' + (m.album || 'the gallery'), at: m.addedAt }));
+  RU.stories().slice(0, 2).forEach(s => feed.push({ id: s.personId, text: (s.kind === 'message' ? 'A message to descendants was recorded for ' : 'A story was added about ') + (RU.person(s.personId) ? RU.person(s.personId).name : 'the family'), at: s.addedAt }));
+  RU.docs().slice(0, 2).forEach(d => feed.push({ id: d.personId, text: d.title + ' was filed as evidence', at: d.addedAt }));
+  feed.sort((a, b) => new Date(b.at) - new Date(a.at));
+
+  const ago = t => {
+    const h = Math.round((Date.now() - new Date(t)) / 3600000);
+    if (h < 1) return 'just now';
+    if (h < 24) return h + ' hours ago';
+    const d = Math.round(h / 24);
+    if (d < 30) return d + (d === 1 ? ' day ago' : ' days ago');
+    return APP.fdate(t);
+  };
+
+  ctx.main.innerHTML = `
+    <div class="hello">Welcome back, ${APP.esc(ctx.session.name)}</div>
+    <p class="muted small" style="margin-top:0">Here is where ${APP.esc(fam.name)} stands today.</p>
+
+    <div class="stats">
+      <div class="card stat"><div class="sic">${APP.icon('people')}</div><div><b>${people.length}</b><span>People recorded</span></div></div>
+      <div class="card stat"><div class="sic">${APP.icon('tree')}</div><div><b>${RU.generationCount()}</b><span>Generations deep</span></div></div>
+      <div class="card stat"><div class="sic">${APP.icon('image')}</div><div><b>${photos}</b><span>Photos kept</span></div></div>
+      <div class="card stat"><div class="sic">${APP.icon('book')}</div><div><b>${stories}</b><span>Stories and recordings</span></div></div>
+    </div>
+
+    ${unconfirmed ? `<div class="note">${APP.icon('info')}<span><b>${unconfirmed} relationship${unconfirmed > 1 ? 's' : ''} still unconfirmed.</b> Anyone can enter a relationship; it only becomes trustworthy when relatives confirm it independently. Open the family tree to confirm what you know.</span></div>` : ''}
+
+    ${pending.length ? `<div class="card pad" style="margin-bottom:14px">
+      <div class="sec-h"><h2>Contact requests waiting on you</h2></div>
+      ${pending.map(q => {
+        const from = RU.person(q.from), about = RU.person(q.to);
+        const forChild = q.to !== q.routedTo;
+        return `<div class="feed-i"><div>${APP.avatar(from, 34)}</div>
+          <div style="flex:1"><p><b>${APP.esc(from ? from.name : 'Someone')}</b> asked to be put in touch${forChild ? ' with ' + APP.esc(about.name) + ' — routed to you as guardian' : ''}.</p>
+          <span class="muted tiny">${APP.esc(q.note || 'No message')} · ${ago(q.at)}</span></div>
+          <div class="row"><button class="btn sm" data-ok="${q.id}">Share contact</button>
+          <button class="btn ghost sm" data-no="${q.id}">Decline</button></div></div>`;
+      }).join('')}
+    </div>` : ''}
+
+    <div class="two-col">
+      <div class="card pad">
+        <div class="sec-h"><h2>Recent activity</h2><a href="timeline.html">Timeline</a></div>
+        <div class="feed">
+          ${feed.length ? feed.slice(0, 5).map(f => `<div class="feed-i">${APP.avatar(RU.person(f.id), 34)}
+            <div><p>${APP.esc(f.text)}</p><span class="muted tiny">${ago(f.at)}</span></div></div>`).join('')
+            : '<div class="empty"><p>Nothing has been added yet. Start with a photo or a story.</p></div>'}
+        </div>
+      </div>
+      <div class="card pad">
+        <div class="sec-h"><h2>Upcoming birthdays</h2><a href="members.html">Members</a></div>
+        <div class="feed">
+          ${soon.length ? soon.map(x => `<a class="feed-i" href="profile.html?id=${x.p.id}">${APP.avatar(x.p, 34)}
+            <div><p>${APP.esc(x.p.name)}</p><span class="muted tiny">${x.next.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })} · ${x.days === 0 ? 'today' : 'in ' + x.days + ' days'}</span></div></a>`).join('')
+            : '<div class="empty"><p>No birthdays in the next two months.</p></div>'}
+        </div>
+      </div>
+    </div>
+
+    <div style="margin-top:14px">
+      <div class="sec-h"><h2>Quick actions</h2></div>
+      <div class="quick">
+        <a href="members.html?add=1">${APP.icon('plus')}Add a family member</a>
+        <a href="gallery.html?upload=1">${APP.icon('upload')}Upload photos</a>
+        <a href="stories.html?record=1">${APP.icon('mic')}Record an elder</a>
+        <a href="related.html">${APP.icon('link')}How we're related</a>
+      </div>
+    </div>
+
+    <div class="card pad" style="margin-top:14px">
+      <div class="sec-h"><h2>Oldest people in the archive</h2><a href="tree.html">Family tree</a></div>
+      <div class="row wrap">
+        ${RU.rootAncestors().slice(0, 6).map(p => `<a class="pnode" href="profile.html?id=${p.id}">${APP.avatar(p, 34)}
+          <div><b>${APP.esc(p.name)}</b><span>${APP.years(p) || 'Dates unknown'}</span></div></a>`).join('')}
+      </div>
+      <p class="muted tiny" style="margin-bottom:0">These are the people with no recorded parents. Every one of them is a gap someone in the family might still be able to fill.</p>
+    </div>`;
+
+  ctx.main.querySelectorAll('[data-ok]').forEach(b => b.onclick = () => {
+    RU.setRequest(b.dataset.ok, 'accepted'); APP.toast('Contact shared.'); location.reload();
+  });
+  ctx.main.querySelectorAll('[data-no]').forEach(b => b.onclick = () => {
+    RU.setRequest(b.dataset.no, 'declined'); APP.toast('Request declined.'); location.reload();
+  });
+}
+</script>
+</body>
+</html>

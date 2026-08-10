@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How We're Related · Ruthly</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<script src="assets/data.js"></script>
+<script src="assets/app.js"></script>
+<script>
+const ctx = APP.mount('related.html', "How We're Related");
+
+if (ctx) {
+  const meId = ctx.session.personId;
+  let a = APP.qs('a') || meId;
+  let b = APP.qs('b') || '';
+
+  function render() {
+    ctx.main.innerHTML = `
+      <div class="card pad">
+        <div class="two">
+          <div class="field"><label for="pa">Start from</label><select id="pa">${APP.peopleOptions(a)}</select></div>
+          <div class="field"><label for="pb">Compare with</label>
+            <select id="pb"><option value="">Choose a person</option>${APP.peopleOptions(b)}</select></div>
+        </div>
+        <button class="btn" id="go">${APP.icon('link')}Find the relationship</button>
+      </div>
+      <div id="out" style="margin-top:14px"></div>`;
+
+    document.getElementById('pa').onchange = e => { a = e.target.value; };
+    document.getElementById('pb').onchange = e => { b = e.target.value; run(); };
+    document.getElementById('go').onclick = run;
+    if (b) run();
+  }
+
+  function run() {
+    const out = document.getElementById('out');
+    if (!b) { out.innerHTML = ''; return; }
+    const A = RU.person(a), B = RU.person(b);
+    const r = APP.relate(a, b);
+    const weak = r.weakest;
+
+    out.innerHTML = `
+      <div class="card verdict">
+        <p class="muted small" style="margin:0">${APP.esc(A.name)} and ${APP.esc(B.name)} are</p>
+        <div class="lab">${APP.esc(r.label)}</div>
+        ${r.note ? `<div class="sub">${APP.esc(r.note)}</div>` : ''}
+        ${r.path.length > 1 ? `<div class="chain">${r.path.map((step, i) => {
+          const p = RU.person(step.id);
+          return (i ? `<span class="arr">${APP.icon('arrow')}</span>` : '') +
+            `<a class="chain-i" href="profile.html?id=${step.id}">${APP.avatar(p, 44)}
+              <span>${APP.esc(step.label)}${p && APP.years(p) ? '<br><span class="muted tiny">' + APP.years(p) + '</span>' : ''}</span></a>`;
+        }).join('')}</div>` : ''}
+        ${r.path.length > 1 ? `<a class="btn ghost sm" href="tree.html">View on the tree</a>` : ''}
+      </div>
+
+      ${weak ? `<div class="note" style="margin-top:14px">${APP.icon('info')}<span>
+        <b>This answer is only as strong as its weakest link.</b> One step in the chain — ${APP.esc(RU.person(weak.from) ? RU.person(weak.from).name : '?')} as parent of ${APP.esc(RU.person(weak.to) ? RU.person(weak.to).name : '?')} — is
+        ${weak.verification === 'unverified' ? 'still unverified, entered by one person and confirmed by nobody' : 'family-confirmed but has no document behind it'}.
+        Confirm it on the family tree and this result becomes trustworthy.</span></div>` : ''}
+
+      ${r.ancestorId ? `<div class="card pad" style="margin-top:14px">
+        <div class="sec-h"><h2>Shared ancestor</h2></div>
+        <a class="pnode" href="profile.html?id=${r.ancestorId}">${APP.avatar(RU.person(r.ancestorId), 40)}
+          <div><b>${APP.esc(RU.person(r.ancestorId).name)}</b>
+          <span>${APP.years(RU.person(r.ancestorId)) || 'dates unknown'}${RU.person(r.ancestorId).birthPlace ? ' · ' + APP.esc(RU.person(r.ancestorId).birthPlace) : ''}</span></div></a>
+      </div>` : ''}
+
+      ${!RU.isDeceased(B) && b !== meId ? `<div class="card pad" style="margin-top:14px">
+        <div class="spread"><div><b>Want to reach ${APP.esc(B.name)}?</b>
+          <p class="muted tiny" style="margin:2px 0 0">Ruthly never shows phone numbers. They decide.</p></div>
+          <button class="btn sm" id="req">Request contact</button></div></div>` : ''}`;
+
+    const req = document.getElementById('req');
+    if (req) req.onclick = () => APP.modal('Request contact', `
+      <p class="small" style="margin-top:0">${APP.esc(B.name)} will see who you are and how you are related before deciding.</p>
+      <div class="field"><label for="n">Note</label><textarea id="n" placeholder="Introduce yourself."></textarea></div>
+      <button class="btn wide" id="s">Send request</button>`,
+      (wrap, close) => {
+        wrap.querySelector('#s').onclick = () => {
+          RU.addRequest(meId, b, wrap.querySelector('#n').value.trim());
+          close(); APP.toast('Request sent.');
+        };
+      });
+  }
+
+  render();
+}
+</script>
+</body>
+</html>

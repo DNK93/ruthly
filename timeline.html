@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Timeline · Ruthly</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<script src="assets/data.js"></script>
+<script src="assets/app.js"></script>
+<script>
+const ctx = APP.mount('timeline.html', 'Timeline',
+  `<button class="btn sm" id="addBtn">${APP.icon('plus')}Add event</button>`);
+
+if (ctx) {
+  let kind = 'all', who = '';
+
+  function render() {
+    let list = RU.timeline();
+    if (kind !== 'all') list = list.filter(e => e.kind === kind);
+    if (who) list = list.filter(e => e.personId === who);
+
+    const years = list.map(e => new Date(e.date).getFullYear());
+    const span = years.length ? Math.max(...years) - Math.min(...years) : 0;
+
+    ctx.main.innerHTML = `
+      <div class="spread wrap" style="margin-bottom:14px;gap:10px">
+        <div class="tabs">${[['all', 'All events'], ['birth', 'Births'], ['marriage', 'Marriages'], ['death', 'Deaths']]
+          .map(([k, l]) => `<button class="tab ${kind === k ? 'on' : ''}" data-k="${k}">${l}</button>`).join('')}</div>
+        <div class="row">
+          <select id="who" style="width:auto;min-width:170px"><option value="">Everyone</option>${APP.peopleOptions(who)}</select>
+          ${span ? `<span class="pill">${span} years covered</span>` : ''}
+        </div>
+      </div>
+
+      ${list.length ? `<div class="card pad"><div class="tl">${list.map(e => {
+        const p = RU.person(e.personId);
+        return `<div class="tl-i">
+          <div class="tl-y">${new Date(e.date).getFullYear()}</div>
+          <div class="tl-rail"><div class="tl-dot ${APP.esc(e.kind)}"></div></div>
+          <div class="tl-body">
+            <b>${APP.esc(e.title)}</b>
+            <span>${APP.fdate(e.date)}${e.place ? ' · ' + APP.esc(e.place) : ''}</span>
+            ${p ? `<div style="margin-top:6px"><a class="row small" href="profile.html?id=${p.id}" style="color:var(--green-d)">${APP.avatar(p, 24)} ${APP.esc(p.name)}</a></div>` : ''}
+          </div></div>`;
+      }).join('')}</div></div>`
+      : `<div class="card empty"><h3>No dated events yet</h3>
+         <p>Births, marriages and deaths appear here automatically once dates are recorded on profiles.</p>
+         <a class="btn ghost" href="members.html">Open members</a></div>`}
+
+      <p class="muted tiny">Marriages that ended stay on the timeline with both dates. The archive records what happened, it does not tidy it up.</p>`;
+
+    ctx.main.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { kind = b.dataset.k; render(); });
+    document.getElementById('who').onchange = e => { who = e.target.value; render(); };
+  }
+
+  function eventModal() {
+    APP.modal('Add an event', `
+      <div class="field"><label for="ev_t">What happened?</label><input id="ev_t" placeholder="e.g. The family moved to Lagos"></div>
+      <div class="two">
+        <div class="field"><label for="ev_d">Date</label><input id="ev_d" type="date"></div>
+        <div class="field"><label for="ev_p">Place</label><input id="ev_p" placeholder="e.g. Lagos, Nigeria"></div>
+      </div>
+      <div class="field"><label for="ev_who">Who does it belong to?</label>
+        <select id="ev_who"><option value="">The whole family</option>${APP.peopleOptions()}</select></div>
+      <button class="btn wide" id="ev_save">Add to timeline</button>`,
+      (wrap, close) => {
+        wrap.querySelector('#ev_save').onclick = () => {
+          const title = wrap.querySelector('#ev_t').value.trim();
+          const date = wrap.querySelector('#ev_d').value;
+          if (!title || !date) { APP.toast('A description and a date are needed.', 'bad'); return; }
+          RU.addEvent({ title, date, place: wrap.querySelector('#ev_p').value.trim(), personId: wrap.querySelector('#ev_who').value || null, kind: 'event' });
+          close(); APP.toast('Event added.'); render();
+        };
+      });
+  }
+
+  document.getElementById('addBtn').onclick = eventModal;
+  render();
+}
+</script>
+</body>
+</html>

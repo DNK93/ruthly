@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Members · Ruthly</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<script src="assets/data.js"></script>
+<script src="assets/app.js"></script>
+<script src="assets/forms.js"></script>
+<script>
+const ctx = APP.mount('members.html', 'Members',
+  `<button class="btn sm" id="addBtn">${APP.icon('plus')}Add member</button>`);
+
+if (ctx) {
+  const meId = ctx.session.personId;
+  let q = '', filter = 'all';
+
+  function render() {
+    let list = RU.people().slice();
+    if (filter === 'living') list = list.filter(p => !RU.isDeceased(p));
+    if (filter === 'archive') list = list.filter(p => RU.isDeceased(p));
+    if (filter === 'locked') list = list.filter(p => RU.isLocked(p));
+    if (q) list = list.filter(p => p.name.toLowerCase().includes(q.toLowerCase()));
+    list.sort((a, b) => RU.generationOf(a.id) - RU.generationOf(b.id) || a.name.localeCompare(b.name));
+
+    ctx.main.innerHTML = `
+      <div class="spread" style="margin-bottom:14px">
+        <div class="search" style="max-width:300px;flex:1">${APP.icon('search')}
+          <input id="q" placeholder="Search members" value="${APP.esc(q)}"></div>
+        <div class="tabs">
+          ${[['all', 'Everyone'], ['living', 'Living'], ['archive', 'In the archive'], ['locked', 'Locked']]
+            .map(([k, l]) => `<button class="tab ${filter === k ? 'on' : ''}" data-f="${k}">${l}</button>`).join('')}
+        </div>
+      </div>
+
+      <div class="card pad">
+        ${list.length ? `<table>
+          <thead><tr><th>Name</th><th>Relationship to you</th><th>Born</th><th>Gen</th><th>Status</th><th></th></tr></thead>
+          <tbody>${list.map(p => {
+            const rel = p.id === meId ? 'You' : (APP.relate(meId, p.id).label || '—');
+            const locked = RU.isLocked(p);
+            return `<tr>
+              <td><a class="row" href="profile.html?id=${p.id}">${APP.avatar(p, 30)}
+                <span><b>${APP.esc(p.name)}</b>${p.nickname ? `<br><span class="muted tiny">${APP.esc(p.nickname)}</span>` : ''}</span></a></td>
+              <td class="small">${APP.esc(rel)}</td>
+              <td class="small muted">${p.birthDate ? APP.fdate(p.birthDate) : '—'}</td>
+              <td class="small muted">${RU.generationOf(p.id)}</td>
+              <td>${RU.isDeceased(p) ? '<span class="pill dead">In the archive</span>'
+                    : locked ? `<span class="pill warn">${APP.icon('lock')}Locked</span>`
+                    : '<span class="pill">Active</span>'}
+                  ${RU.isMinor(p) ? '<br><span class="tiny muted">under 18</span>' : ''}</td>
+              <td>${APP.vbadge(p.verification)}</td>
+            </tr>`;
+          }).join('')}</tbody></table>`
+        : `<div class="empty"><h3>No one matches that</h3><p>Try a different name or clear the filter.</p></div>`}
+      </div>
+      <p class="muted tiny">A locked profile belongs to a living person who has not claimed it. Their name and their place in the tree are visible; nothing else is.</p>`;
+
+    const qi = document.getElementById('q');
+    qi.oninput = () => { q = qi.value; render(); document.getElementById('q').focus(); };
+    ctx.main.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { filter = b.dataset.f; render(); });
+  }
+
+  document.getElementById('addBtn').onclick = () => addPersonModal(render);
+  render();
+  if (APP.qs('add')) addPersonModal(render);
+}
+</script>
+</body>
+</html>

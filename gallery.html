@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gallery · Ruthly</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<script src="assets/data.js"></script>
+<script src="assets/app.js"></script>
+<script>
+const ALBUMS = ['All Photos', 'Family Gatherings', 'Old Memories', 'Birthdays', 'Weddings', 'Childhood'];
+
+const ctx = APP.mount('gallery.html', 'Gallery',
+  `<button class="btn sm" id="upBtn">${APP.icon('upload')}Upload</button>`);
+
+if (ctx) {
+  let tab = 'photos', album = null;
+  const personFilter = APP.qs('person');
+
+  function render() {
+    let items = RU.media().filter(m => tab === 'videos' ? m.kind === 'video' : m.kind === 'photo');
+    if (album) items = items.filter(m => m.album === album);
+    if (personFilter) items = items.filter(m => m.personId === personFilter);
+    const who = personFilter ? RU.person(personFilter) : null;
+
+    ctx.main.innerHTML = `
+      <div class="spread" style="margin-bottom:14px">
+        <div class="tabs">
+          ${[['photos', 'Photos'], ['videos', 'Videos'], ['albums', 'Albums']]
+            .map(([k, l]) => `<button class="tab ${tab === k ? 'on' : ''}" data-t="${k}">${l}</button>`).join('')}
+        </div>
+        <span class="muted small">${RU.media().filter(m => m.kind === 'photo').length} photos kept</span>
+      </div>
+
+      ${who ? `<div class="note">${APP.icon('info')}<span>Showing photographs attached to <b>${APP.esc(who.name)}</b>. <a href="gallery.html" style="color:inherit;text-decoration:underline">Show everything</a></span></div>` : ''}
+      ${album ? `<div class="row" style="margin-bottom:12px"><span class="pill">${APP.esc(album)}</span>
+        <button class="btn ghost sm" id="clearAlbum">Clear</button></div>` : ''}
+
+      ${tab === 'albums' ? albumsView() : gridView(items)}`;
+
+    ctx.main.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { tab = b.dataset.t; album = null; render(); });
+    ctx.main.querySelectorAll('[data-album]').forEach(b => b.onclick = () => { album = b.dataset.album; tab = 'photos'; render(); });
+    const ca = document.getElementById('clearAlbum');
+    if (ca) ca.onclick = () => { album = null; render(); };
+    ctx.main.querySelectorAll('[data-view]').forEach(b => b.onclick = () => viewPhoto(b.dataset.view));
+    const drop = document.getElementById('drop');
+    if (drop) drop.onclick = () => uploadModal(render);
+  }
+
+  function albumsView() {
+    return `<div class="albums">${ALBUMS.map(a => {
+      const list = RU.media().filter(m => m.kind === 'photo' && (a === 'All Photos' || m.album === a));
+      const cover = list[0];
+      return `<button class="album" data-album="${APP.esc(a)}">
+        <div class="thumb">${cover ? `<img src="${cover.src}" alt="">` : 'Empty'}</div>
+        <div class="lab"><b>${APP.esc(a)}</b><span>${list.length} photo${list.length === 1 ? '' : 's'}</span></div></button>`;
+    }).join('')}</div>`;
+  }
+
+  function gridView(items) {
+    if (!items.length) {
+      return `<div class="card empty"><h3>Nothing here yet</h3>
+        <p>Old photographs are the reason most families start an archive. Scans of printed photos are fine — a phone picture of a photo works too.</p></div>
+        <div class="drop" id="drop" style="margin-top:12px">${APP.icon('upload')}<div style="margin-top:6px"><b>Upload a photo</b></div>
+        <div class="tiny">Attach it to a person so it shows on their profile</div></div>`;
+    }
+    return `<div class="photos">${items.map(m => `<button class="ph" data-view="${m.id}">
+      <img src="${m.src}" alt="${APP.esc(m.title || 'Family photo')}" loading="lazy">
+      <span class="cap">${APP.esc(m.title || (RU.person(m.personId) ? RU.person(m.personId).name : ''))}</span></button>`).join('')}
+      </div>
+      <div class="drop" id="drop" style="margin-top:14px">${APP.icon('upload')} <b>Add another</b></div>`;
+  }
+
+  function viewPhoto(id) {
+    const m = RU.media().find(x => x.id === id);
+    if (!m) return;
+    const p = RU.person(m.personId);
+    APP.modal(m.title || 'Photograph', `
+      <img src="${m.src}" alt="" style="width:100%;border-radius:11px;display:block">
+      <div class="facts" style="margin-top:13px">
+        ${m.title ? `<div class="fact"><b>Title</b>${APP.esc(m.title)}</div>` : ''}
+        ${p ? `<div class="fact"><b>Person</b><a href="profile.html?id=${p.id}" style="color:var(--green-d)">${APP.esc(p.name)}</a></div>` : ''}
+        ${m.year ? `<div class="fact"><b>Year</b>${APP.esc(m.year)}</div>` : ''}
+        <div class="fact"><b>Album</b>${APP.esc(m.album)}</div>
+      </div>
+      <button class="btn ghost wide" id="del" style="margin-top:14px">${APP.icon('trash')}Remove from archive</button>`,
+      (wrap, close) => {
+        wrap.querySelector('#del').onclick = () => {
+          RU.removeMedia(id); close(); APP.toast('Photo removed.'); render();
+        };
+      });
+  }
+
+  function uploadModal(after) {
+    APP.modal('Upload a photo', `
+      <div class="field"><label for="uf">Choose an image</label><input type="file" id="uf" accept="image/*"></div>
+      <div id="prev"></div>
+      <div class="field"><label for="ut">Title or caption</label><input id="ut" placeholder="e.g. John and Grace on their wedding day"></div>
+      <div class="two">
+        <div class="field"><label for="uy">Year</label><input id="uy" placeholder="1970"></div>
+        <div class="field"><label for="ua">Album</label><select id="ua">${ALBUMS.map(a => `<option>${a}</option>`).join('')}</select></div>
+      </div>
+      <div class="field"><label for="up">Who is in it?</label>
+        <select id="up"><option value="">Not attached to anyone</option>${APP.peopleOptions(personFilter || '')}</select></div>
+      <button class="btn wide" id="usave">Add to gallery</button>
+      <p class="muted tiny" style="margin-bottom:0">Images are shrunk before saving. Browser storage caps out around 5MB, so this holds a few dozen photos — real storage comes with the backend.</p>`,
+      (wrap, close) => {
+        let src = null;
+        const f = wrap.querySelector('#uf');
+        f.onchange = async () => {
+          try {
+            src = await APP.readImage(f.files[0], 1100);
+            wrap.querySelector('#prev').innerHTML = `<img src="${src}" alt="" style="width:100%;border-radius:11px;margin-bottom:12px">`;
+          } catch (e) { APP.toast(e.message, 'bad'); }
+        };
+        wrap.querySelector('#usave').onclick = () => {
+          if (!src) { APP.toast('Choose an image first.', 'bad'); return; }
+          const item = RU.addMedia({
+            kind: 'photo', src,
+            title: wrap.querySelector('#ut').value.trim(),
+            year: wrap.querySelector('#uy').value.trim(),
+            album: wrap.querySelector('#ua').value,
+            personId: wrap.querySelector('#up').value || null
+          });
+          close();
+          APP.toast(item ? 'Photo added.' : 'Saved for this session only — browser storage is full.', item ? '' : 'bad');
+          if (after) after();
+        };
+      });
+  }
+
+  document.getElementById('upBtn').onclick = () => uploadModal(render);
+  render();
+  if (APP.qs('upload')) uploadModal(render);
+}
+</script>
+</body>
+</html>

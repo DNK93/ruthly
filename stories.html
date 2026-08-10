@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Stories · Ruthly</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<script src="assets/data.js"></script>
+<script src="assets/app.js"></script>
+<script>
+const ctx = APP.mount('stories.html', 'Stories',
+  `<button class="btn sm" id="addBtn">${APP.icon('plus')}Add a story</button>`);
+
+if (ctx) {
+  let tab = 'all';
+  const personFilter = APP.qs('person');
+
+  const PROMPTS = [
+    'Who were your parents, and what do you remember about them?',
+    'What did this town look like when you were a child?',
+    'What work did you do, and how did you learn it?',
+    'What is the hardest year you lived through?',
+    'What do you want the children who never met you to know?'
+  ];
+
+  function render() {
+    let list = RU.stories().slice();
+    if (tab === 'messages') list = list.filter(s => s.kind === 'message');
+    if (tab === 'stories') list = list.filter(s => s.kind === 'story');
+    if (personFilter) list = list.filter(s => s.personId === personFilter);
+
+    const elders = RU.people()
+      .filter(p => !RU.isDeceased(p) && RU.age(p) !== null && RU.age(p) >= 60)
+      .filter(p => !RU.stories().some(s => s.personId === p.id && s.kind === 'message'));
+
+    ctx.main.innerHTML = `
+      <div class="spread" style="margin-bottom:14px">
+        <div class="tabs">${[['all', 'Everything'], ['messages', 'Messages to descendants'], ['stories', 'Stories']]
+          .map(([k, l]) => `<button class="tab ${tab === k ? 'on' : ''}" data-t="${k}">${l}</button>`).join('')}</div>
+      </div>
+
+      ${elders.length ? `<div class="note">${APP.icon('mic')}<span><b>${elders.length} living relative${elders.length > 1 ? 's are' : ' is'} over 60 with nothing recorded:</b>
+        ${elders.map(p => APP.esc(p.name)).join(', ')}. This is the only part of the archive that gets harder to fill every year.</span></div>` : ''}
+
+      ${list.length ? list.map(s => {
+        const p = RU.person(s.personId);
+        return `<div class="card pad" style="margin-bottom:12px">
+          <div class="spread" style="align-items:flex-start">
+            <div class="row">${APP.avatar(p, 40)}
+              <div><h2 style="font-size:15px">${APP.esc(s.title)}</h2>
+              <span class="muted tiny">${p ? APP.esc(p.name) : 'Family'}${APP.years(p) ? ' · ' + APP.years(p) : ''}</span></div></div>
+            <span class="pill">${s.kind === 'message' ? 'Message to descendants' : 'Story'}</span>
+          </div>
+          <p style="font-size:13.5px">${APP.esc(s.body)}</p>
+          <div class="spread">
+            <span class="muted tiny">Recorded by ${APP.esc(s.author || 'a relative')} · ${APP.fdate(s.addedAt)}</span>
+            <button class="btn ghost sm" data-del="${s.id}">${APP.icon('trash')}Remove</button>
+          </div></div>`;
+      }).join('') : `<div class="card empty"><h3>Nothing recorded yet</h3>
+        <p>Photographs can be found later. What someone remembers cannot.</p>
+        <button class="btn" id="first">Record something now</button></div>`}
+
+      <div class="card pad" style="margin-top:6px">
+        <div class="sec-h"><h2>If you don't know what to ask</h2></div>
+        <ol style="margin:0;padding-left:19px;font-size:13.5px;color:var(--ink-2)">
+          ${PROMPTS.map(q => `<li style="margin-bottom:6px">${APP.esc(q)}</li>`).join('')}
+        </ol>
+        <p class="muted tiny" style="margin-bottom:0">You do not need this app to start. A phone voice recorder and one afternoon is the whole method.</p>
+      </div>`;
+
+    ctx.main.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { tab = b.dataset.t; render(); });
+    ctx.main.querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
+      RU.removeStory(b.dataset.del); APP.toast('Removed.'); render();
+    });
+    const first = document.getElementById('first');
+    if (first) first.onclick = () => storyModal(render);
+  }
+
+  function storyModal(after) {
+    APP.modal('Add a story or recording', `
+      <div class="field"><label for="s_kind">What is this?</label>
+        <select id="s_kind"><option value="story">A story about someone</option>
+        <option value="message">A message to descendants, in their own words</option></select></div>
+      <div class="field"><label for="s_who">Who is it about?</label>
+        <select id="s_who">${APP.peopleOptions(personFilter || '')}</select></div>
+      <div class="field"><label for="s_title">Title</label><input id="s_title" placeholder="e.g. How we came to Enugu"></div>
+      <div class="field"><label for="s_body">The story</label><textarea id="s_body" placeholder="Write it as it was told, not tidied up."></textarea></div>
+      <div class="field"><label for="s_by">Recorded by</label><input id="s_by" value="${APP.esc(ctx.session.name)}"></div>
+      <button class="btn wide" id="s_save">Save to the archive</button>
+      <p class="muted tiny" style="margin-bottom:0">Audio upload comes with the backend. For now, record on your phone and type or paste what was said.</p>`,
+      (wrap, close) => {
+        wrap.querySelector('#s_save').onclick = () => {
+          const title = wrap.querySelector('#s_title').value.trim();
+          const bodyText = wrap.querySelector('#s_body').value.trim();
+          if (!title || !bodyText) { APP.toast('A title and the story itself are needed.', 'bad'); return; }
+          RU.addStory({
+            title, body: bodyText,
+            kind: wrap.querySelector('#s_kind').value,
+            personId: wrap.querySelector('#s_who').value,
+            author: wrap.querySelector('#s_by').value.trim()
+          });
+          close(); APP.toast('Saved.'); if (after) after();
+        };
+      });
+  }
+
+  document.getElementById('addBtn').onclick = () => storyModal(render);
+  render();
+  if (APP.qs('record')) storyModal(render);
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Family Tree · Ruthly</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<script src="assets/data.js"></script>
+<script src="assets/app.js"></script>
+<script src="assets/forms.js"></script>
+<script>
+const ctx = APP.mount('tree.html', 'Family Tree',
+  `<button class="btn sm" id="addBtn">${APP.icon('plus')}Add person</button>`);
+
+if (ctx) {
+  const meId = ctx.session.personId;
+  let view = 'tree';
+
+  const node = (p, extra) => {
+    const locked = RU.isLocked(p);
+    return `<button class="pnode ${p.id === meId ? 'me' : ''}" data-open="${p.id}">
+      ${APP.avatar(p, 34)}
+      <div><b>${APP.esc(p.name)}${locked ? ' ' + APP.icon('lock') : ''}</b>
+      <span>${APP.years(p) || (RU.isDeceased(p) ? 'dates unknown' : 'living')}${extra ? ' · ' + extra : ''}</span></div>
+    </button>`;
+  };
+
+  function treeView() {
+    const gens = {};
+    RU.people().forEach(p => {
+      const g = RU.generationOf(p.id);
+      (gens[g] = gens[g] || []).push(p);
+    });
+    const drawn = new Set();
+    const keys = Object.keys(gens).map(Number).sort((a, b) => a - b);
+
+    return `<div class="tree-wrap">${keys.map(g => {
+      const row = gens[g].sort((a, b) => (a.birthDate || '') < (b.birthDate || '') ? -1 : 1);
+      const cells = [];
+      row.forEach(p => {
+        if (drawn.has(p.id)) return;
+        const sp = RU.spousesOf(p.id).filter(s => RU.generationOf(s.person.id) === g && !drawn.has(s.person.id));
+        if (sp.length) {
+          const s = sp[0];
+          drawn.add(p.id); drawn.add(s.person.id);
+          const split = s.rel.status === 'divorced' || s.rel.status === 'separated';
+          const bond = split
+            ? `<span class="bond split">${s.rel.startYear || '?'}–${s.rel.endYear || '?'}<br>divorced</span>`
+            : `<span class="bond">m. ${s.rel.startYear || '—'}</span>`;
+          cells.push(`<div class="couple">${node(p)}${bond}${node(s.person)}</div>`);
+        } else {
+          drawn.add(p.id);
+          cells.push(node(p));
+        }
+      });
+      return `<div class="gen"><div class="gen-lab">Gen ${g}</div><div class="gen-row">${cells.join('')}</div></div>`;
+    }).join('')}</div>
+    <p class="muted tiny">Generations are counted by parent-and-child depth, not by years. A child born when their parent was 19 starts the next generation at 19.</p>`;
+  }
+
+  function generationsView() {
+    const gens = {};
+    RU.people().forEach(p => { const g = RU.generationOf(p.id); (gens[g] = gens[g] || []).push(p); });
+    return Object.keys(gens).map(Number).sort((a, b) => a - b).map(g => {
+      const list = gens[g];
+      const born = list.filter(p => p.birthDate).map(p => new Date(p.birthDate).getFullYear());
+      return `<div class="card pad" style="margin-bottom:12px">
+        <div class="spread"><h2 style="font-size:15px">Generation ${g}</h2>
+        <span class="muted small">${list.length} people${born.length ? ' · born ' + Math.min(...born) + '–' + Math.max(...born) : ''}</span></div>
+        <div class="row wrap" style="margin-top:10px">${list.map(p => node(p)).join('')}</div>
+      </div>`;
+    }).join('');
+  }
+
+  function branchesView() {
+    const count = id => {
+      let n = 0; const seen = new Set([id]); const q = [id];
+      while (q.length) { RU.childrenOf(q.pop()).forEach(c => { if (!seen.has(c.person.id)) { seen.add(c.person.id); n++; q.push(c.person.id); } }); }
+      return n;
+    };
+    return `<div class="pcards">${RU.rootAncestors().map(p => `<div class="card pcard">
+      ${APP.avatar(p, 52)}<b>${APP.esc(p.name)}</b>
+      <span class="muted tiny">${APP.years(p) || 'dates unknown'}${p.birthPlace ? ' · ' + APP.esc(p.birthPlace) : ''}</span>
+      <div class="why">${count(p.id)} descendants recorded</div>
+      ${APP.vbadge(p.verification)}
+      <div class="acts"><a class="btn ghost sm" href="profile.html?id=${p.id}">Open profile</a></div>
+    </div>`).join('')}</div>
+    <p class="muted tiny">A branch starts wherever the archive runs out of parents. Filling these in is the work that gets harder every year.</p>`;
+  }
+
+  function unconfirmedPanel() {
+    const list = RU.rels().filter(r => r.verification === 'unverified');
+    if (!list.length) return '';
+    return `<div class="card pad" style="margin-bottom:14px">
+      <div class="sec-h"><h2>Relationships waiting on confirmation</h2></div>
+      ${list.map(r => {
+        const a = RU.person(r.from), b = RU.person(r.to);
+        if (!a || !b) return '';
+        const kind = r.type === 'spouse' ? 'married to' : (r.subtype === 'adoptive' ? 'adoptive parent of' : 'parent of');
+        return `<div class="feed-i"><div style="flex:1"><p><b>${APP.esc(a.name)}</b> is recorded as ${kind} <b>${APP.esc(b.name)}</b></p>
+          <span class="muted tiny">${r.confirmations.length} confirmation${r.confirmations.length === 1 ? '' : 's'} so far. Two independent confirmations move it to family-confirmed.</span></div>
+          <button class="btn ghost sm" data-confirm="${r.id}">${APP.icon('check')}I can confirm this</button></div>`;
+      }).join('')}</div>`;
+  }
+
+  function render() {
+    ctx.main.innerHTML = `
+      <div class="spread" style="margin-bottom:14px">
+        <div class="tabs">
+          <button class="tab ${view === 'tree' ? 'on' : ''}" data-v="tree">Tree</button>
+          <button class="tab ${view === 'gens' ? 'on' : ''}" data-v="gens">Generations</button>
+          <button class="tab ${view === 'branch' ? 'on' : ''}" data-v="branch">Branches</button>
+        </div>
+        <div class="row">
+          <span class="pill">${RU.people().length} people</span>
+          <span class="pill">${RU.generationCount()} generations</span>
+        </div>
+      </div>
+      ${unconfirmedPanel()}
+      ${view === 'tree' ? treeView() : view === 'gens' ? generationsView() : branchesView()}`;
+
+    ctx.main.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { view = b.dataset.v; render(); });
+    ctx.main.querySelectorAll('[data-open]').forEach(b => b.onclick = () => location.href = 'profile.html?id=' + b.dataset.open);
+    ctx.main.querySelectorAll('[data-confirm]').forEach(b => b.onclick = () => {
+      const r = RU.confirmRel(b.dataset.confirm, meId);
+      APP.toast(r.verification === 'family' ? 'Confirmed. This relationship is now family-confirmed.' : 'Confirmation recorded. One more relative and it moves up.');
+      render();
+    });
+  }
+
+  document.getElementById('addBtn').onclick = () => addPersonModal(render);
+  render();
+}
+
+</script>
+</body>
+</html>

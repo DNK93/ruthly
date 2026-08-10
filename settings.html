@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Settings · Ruthly</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<script src="assets/data.js"></script>
+<script src="assets/app.js"></script>
+<script>
+const ctx = APP.mount('settings.html', 'Settings');
+
+if (ctx) {
+  const me = RU.person(ctx.session.personId);
+  const s = RU.settings();
+  const fam = RU.family();
+  let sec = (location.hash || '#account').slice(1);
+
+  const SECS = [['account', 'Account'], ['privacy', 'Privacy & security'], ['family', 'Family'], ['notifications', 'Notifications'], ['data', 'Data & storage'], ['plan', 'Plan'], ['danger', 'Delete account']];
+
+  const toggle = (key, title, blurb) => `<div class="toggle">
+    <div><b>${title}</b><p>${blurb}</p></div>
+    <label class="sw"><input type="checkbox" data-set="${key}" ${s[key] ? 'checked' : ''}><i></i></label></div>`;
+
+  function render() {
+    ctx.main.innerHTML = `<div class="set-wrap">
+      <div class="card set-nav">
+        ${SECS.map(([k, l]) => `<button class="${sec === k ? 'on' : ''}" data-sec="${k}">${l}</button>`).join('')}
+      </div>
+      <div>
+        <div class="card pad set-sec ${sec === 'account' ? 'on' : ''}">
+          <div class="sec-h"><h2>Account</h2></div>
+          <div class="row" style="margin-bottom:14px">${APP.avatar(me, 56)}
+            <div><b>${APP.esc(ctx.session.name)}</b><div class="muted small">${APP.esc(ctx.session.email)}</div></div></div>
+          <div class="two">
+            <div class="field"><label for="a_name">Full name</label><input id="a_name" value="${APP.esc(ctx.session.name)}"></div>
+            <div class="field"><label for="a_email">Email</label><input id="a_email" value="${APP.esc(ctx.session.email)}"></div>
+          </div>
+          <div class="field"><label for="a_phone">Phone number</label><input id="a_phone" value="${APP.esc(me ? me.phone : '')}" placeholder="+234 …">
+            <p class="muted tiny" style="margin:6px 0 0">Stored, never displayed. Relatives can only ask for it, and you decide each time.</p></div>
+          <button class="btn" id="a_save">Save changes</button>
+          <button class="btn ghost" id="logout" style="margin-left:8px">Log out</button>
+        </div>
+
+        <div class="card pad set-sec ${sec === 'privacy' ? 'on' : ''}">
+          <div class="sec-h"><h2>Privacy & security</h2></div>
+          ${toggle('livingPrivateByDefault', 'Living people are private by default', 'A living relative someone else adds shows as a name and a relationship line only, until they claim the profile themselves. Turning this off would expose relatives who never agreed to be here.')}
+          ${toggle('contactByRequestOnly', 'Contact by request only', 'Phone numbers and emails are never displayed. Relatives send a request and the other person decides. Requests about anyone under 18 go to their guardian.')}
+          <div class="toggle"><div><b>Who can see my profile</b><p>Applies to your dates, photos, stories and facts. Your name and place in the tree stay visible to family either way.</p></div>
+            <select data-sel="whoCanSeeMe" style="width:auto;min-width:150px">
+              <option value="family" ${s.whoCanSeeMe === 'family' ? 'selected' : ''}>Confirmed family</option>
+              <option value="close" ${s.whoCanSeeMe === 'close' ? 'selected' : ''}>Close family only</option>
+              <option value="nobody" ${s.whoCanSeeMe === 'nobody' ? 'selected' : ''}>Nobody but me</option>
+            </select></div>
+          <div class="toggle"><div><b>Who can add people to my branch</b><p>Controls who can attach new children, parents or spouses to your part of the tree.</p></div>
+            <select data-sel="whoCanAddToMyBranch" style="width:auto;min-width:150px">
+              <option value="confirmed" ${s.whoCanAddToMyBranch === 'confirmed' ? 'selected' : ''}>Confirmed relatives</option>
+              <option value="anyone" ${s.whoCanAddToMyBranch === 'anyone' ? 'selected' : ''}>Anyone in the family</option>
+              <option value="me" ${s.whoCanAddToMyBranch === 'me' ? 'selected' : ''}>Only me</option>
+            </select></div>
+          <div class="note" style="margin:14px 0 0">${APP.icon('info')}<span>Two rules are not switches and cannot be turned off: a living person's details stay locked until they claim their profile, and anyone under 18 needs a guardian's consent, with control passing to them at 18.</span></div>
+        </div>
+
+        <div class="card pad set-sec ${sec === 'family' ? 'on' : ''}">
+          <div class="sec-h"><h2>Family</h2></div>
+          <div class="two">
+            <div class="field"><label for="f_name">Family name</label><input id="f_name" value="${APP.esc(fam.name)}"></div>
+            <div class="field"><label for="f_origin">Where the family is from</label><input id="f_origin" value="${APP.esc(fam.origin)}"></div>
+          </div>
+          <button class="btn" id="f_save">Save family</button>
+          <div class="sec-h" style="margin:20px 0 8px"><h2>Invite a relative</h2></div>
+          <div class="field"><label for="inv">Their email</label><input id="inv" placeholder="relative@example.com"></div>
+          <button class="btn ghost" id="inv_send">Send invitation</button>
+          <p class="muted tiny">Invitations need the backend to actually send. For now this records the intent so you can see the flow.</p>
+        </div>
+
+        <div class="card pad set-sec ${sec === 'notifications' ? 'on' : ''}">
+          <div class="sec-h"><h2>Notifications</h2></div>
+          ${toggle('notifyNewMember', 'When someone joins the family', 'A relative claims a profile or accepts an invitation.')}
+          ${toggle('notifyConfirmations', 'When a relationship is confirmed', 'Somebody independently confirms a link you entered.')}
+        </div>
+
+        <div class="card pad set-sec ${sec === 'data' ? 'on' : ''}">
+          <div class="sec-h"><h2>Data & storage</h2></div>
+          <div class="facts" style="margin-bottom:14px">
+            <div class="fact"><b>Storage</b>${STORE.persistent ? 'This browser' : 'Memory only — nothing survives a reload here'}</div>
+            <div class="fact"><b>Archive size</b>${size()}</div>
+            <div class="fact"><b>People</b>${RU.people().length}</div>
+            <div class="fact"><b>Photos</b>${RU.media().length}</div>
+          </div>
+          <div class="note">${APP.icon('info')}<span>Everything lives in this browser only. Clearing your browser data erases the archive. Export a copy and keep it somewhere else — a family archive with one copy is not an archive.</span></div>
+          <div class="row wrap">
+            <button class="btn" id="export">Export archive as JSON</button>
+            <button class="btn ghost" id="importBtn">Import a file</button>
+            <input type="file" id="importF" accept="application/json" hidden>
+          </div>
+        </div>
+
+        <div class="card pad set-sec ${sec === 'plan' ? 'on' : ''}">
+          <div class="sec-h"><h2>Plan</h2></div>
+          <p class="small" style="margin-top:0">Nothing that preserves a family's history sits behind the paywall. The tree, the people, the stories and one full elder recording are free forever. What costs money is what costs us money, plus the things worth paying for.</p>
+          <div class="facts">
+            <div class="fact"><b>Free</b>Tree, people, stories, photos up to a limit, one full elder recording</div>
+            <div class="fact"><b>Elder recording</b>A one-time fee per person archived — video, transcription, permanent storage</div>
+            <div class="fact"><b>Family sponsorship</b>One relative abroad pays; the whole family gets the archive</div>
+            <div class="fact"><b>Printed family book</b>The tree, photographs and stories, bound</div>
+          </div>
+          <div class="note" style="margin:14px 0 0">${APP.icon('info')}<span>If a sponsorship lapses, uploads stop but nothing is deleted or locked. Family memories are never held hostage over a payment.</span></div>
+        </div>
+
+        <div class="card pad set-sec danger ${sec === 'danger' ? 'on' : ''}">
+          <div class="sec-h"><h3>Delete account</h3></div>
+          <p class="small">Deleting your account removes your login and your own profile details. It does not delete relatives who were recorded by other people, and it does not delete anyone who has died — that history belongs to the whole family, not to one account.</p>
+          <button class="btn ghost" id="wipe" style="color:#8e2f22;border-color:#e8cfc9">Reset this archive to the demo family</button>
+        </div>
+      </div></div>`;
+
+    ctx.main.querySelectorAll('[data-sec]').forEach(b => b.onclick = () => { sec = b.dataset.sec; location.hash = sec; render(); });
+    ctx.main.querySelectorAll('[data-set]').forEach(i => i.onchange = () => {
+      RU.setSettings({ [i.dataset.set]: i.checked }); APP.toast('Saved.');
+    });
+    ctx.main.querySelectorAll('[data-sel]').forEach(sl => sl.onchange = () => {
+      RU.setSettings({ [sl.dataset.sel]: sl.value }); APP.toast('Saved.');
+    });
+
+    const q = id => document.getElementById(id);
+    q('a_save').onclick = () => {
+      const name = q('a_name').value.trim(), email = q('a_email').value.trim();
+      const acct = RU.accounts().find(a => a.id === ctx.session.id);
+      if (acct) { acct.name = name || acct.name; acct.email = email || acct.email; RU.setSession(acct); }
+      RU.updatePerson(me.id, { name: name || me.name, email, phone: q('a_phone').value.trim() });
+      APP.toast('Account saved.'); location.reload();
+    };
+    q('logout').onclick = () => { RU.logout(); location.href = 'index.html'; };
+    q('f_save').onclick = () => {
+      RU.setFamily({ name: q('f_name').value.trim() || fam.name, origin: q('f_origin').value.trim() });
+      APP.toast('Family saved.'); location.reload();
+    };
+    q('inv_send').onclick = () => {
+      const e = q('inv').value.trim();
+      if (!e) { APP.toast('Enter an email.', 'bad'); return; }
+      APP.toast('Invitation recorded for ' + e + '. Sending needs the backend.');
+      q('inv').value = '';
+    };
+    q('export').onclick = () => {
+      const blob = new Blob([JSON.stringify(RU.load(), null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'ruthly-archive-' + new Date().toISOString().slice(0, 10) + '.json';
+      a.click();
+      APP.toast('Archive exported. Keep it somewhere other than this laptop.');
+    };
+    q('importBtn').onclick = () => q('importF').click();
+    q('importF').onchange = () => {
+      const fr = new FileReader();
+      fr.onload = () => {
+        try {
+          const parsed = JSON.parse(fr.result);
+          if (!parsed.people || !parsed.rels) throw new Error('bad shape');
+          RU.db = parsed; RU.save();
+          APP.toast('Archive imported.'); location.reload();
+        } catch (e) { APP.toast('That file is not a Ruthly archive.', 'bad'); }
+      };
+      fr.readAsText(q('importF').files[0]);
+    };
+    q('wipe').onclick = () => {
+      APP.modal('Reset the archive', `<p class="small" style="margin-top:0">This wipes everything in this browser and puts the demo Okafor family back. Export first if you have added anything you want to keep.</p>
+        <button class="btn wide" id="yes" style="background:#8e2f22;border-color:#8e2f22">Yes, reset it</button>`,
+        (wrap, close) => { wrap.querySelector('#yes').onclick = () => { RU.reset(); RU.logout(); location.href = 'index.html'; }; });
+    };
+  }
+
+  function size() {
+    const bytes = new Blob([JSON.stringify(RU.load())]).size;
+    return bytes > 1048576 ? (bytes / 1048576).toFixed(1) + ' MB' : Math.round(bytes / 1024) + ' KB';
+  }
+
+  render();
+}
+</script>
+</body>
+</html>

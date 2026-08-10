@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Discover Relatives · Ruthly</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<script src="assets/data.js"></script>
+<script src="assets/app.js"></script>
+<script src="assets/forms.js"></script>
+<script>
+const ctx = APP.mount('discover.html', 'Discover Relatives');
+
+if (ctx) {
+  const meId = ctx.session.personId;
+  let q = '';
+
+  function render() {
+    const sug = APP.suggestions(meId, 9);
+    const results = q ? RU.people().filter(p => p.id !== meId && p.name.toLowerCase().includes(q.toLowerCase())) : [];
+    const sent = RU.requests().filter(r => r.from === meId);
+
+    const card = (p, why) => {
+      const already = sent.find(r => r.to === p.id);
+      return `<div class="card pcard">
+        ${APP.avatar(p, 54)}
+        <b>${APP.esc(p.name)}</b>
+        <div class="why">${APP.esc(why)}</div>
+        ${APP.vbadge(p.verification)}
+        <div class="acts">
+          <a class="btn ghost sm" href="related.html?a=${meId}&b=${p.id}">How</a>
+          ${RU.isDeceased(p) ? '<span class="pill dead">In the archive</span>'
+            : already ? `<span class="pill ${already.status === 'accepted' ? '' : 'warn'}">${already.status === 'pending' ? 'Request sent' : already.status}</span>`
+            : `<button class="btn sm" data-req="${p.id}">Connect</button>`}
+        </div></div>`;
+    };
+
+    ctx.main.innerHTML = `
+      <div class="card pad" style="text-align:center">
+        <h2 style="font-family:var(--serif);font-size:20px">Find relatives already in Ruthly</h2>
+        <p class="muted small" style="max-width:52ch;margin:5px auto 14px">Search a name, or look at who the archive thinks you are related to. Nobody's phone number is shown — you send a request and they decide.</p>
+        <div class="search" style="max-width:400px;margin:0 auto">${APP.icon('search')}
+          <input id="q" placeholder="Search by name" value="${APP.esc(q)}"></div>
+      </div>
+
+      ${q ? `<div style="margin-top:16px">
+        <div class="sec-h"><h2>Results for "${APP.esc(q)}"</h2></div>
+        ${results.length ? `<div class="pcards">${results.map(p => {
+          const r = APP.relate(meId, p.id);
+          return card(p, r.label === 'No recorded connection' ? 'No recorded connection to you yet' : r.label + ' — ' + (r.note || ''));
+        }).join('')}</div>` : '<div class="card empty"><p>Nobody by that name is in the archive.</p></div>'}
+      </div>` : ''}
+
+      <div style="margin-top:16px">
+        <div class="sec-h"><h2>People you may be related to</h2>
+          <span class="muted tiny">worked out from the tree, not from DNA</span></div>
+        ${sug.length ? `<div class="pcards">${sug.map(s =>
+          card(s.person, s.rel.label + ' · through ' + (RU.person(s.rel.ancestorId) ? RU.person(s.rel.ancestorId).name : 'a shared ancestor'))
+        ).join('')}</div>`
+        : `<div class="card empty"><h3>No cousins found yet</h3>
+           <p>Suggestions appear once the tree goes back far enough for branches to meet. Add your grandparents' siblings and this fills up fast.</p>
+           <a class="btn ghost" href="tree.html">Open the tree</a></div>`}
+      </div>
+
+      ${sent.length ? `<div class="card pad" style="margin-top:16px">
+        <div class="sec-h"><h2>Requests you have sent</h2></div>
+        ${sent.map(r => {
+          const p = RU.person(r.to);
+          return `<div class="feed-i">${APP.avatar(p, 32)}
+            <div style="flex:1"><p>${APP.esc(p ? p.name : 'Someone')}</p>
+            <span class="muted tiny">${APP.fdate(r.at)}${r.routedTo !== r.to ? ' · sent to their guardian' : ''}</span></div>
+            <span class="pill ${r.status === 'accepted' ? '' : 'warn'}">${r.status}</span></div>`;
+        }).join('')}</div>` : ''}
+
+      <p class="muted tiny">Ruthly does not do DNA matching. Everything here comes from relationships people entered and confirmed themselves.</p>`;
+
+    const qi = document.getElementById('q');
+    qi.oninput = () => { q = qi.value; render(); document.getElementById('q').focus(); };
+    ctx.main.querySelectorAll('[data-req]').forEach(b => b.onclick = () => {
+      requestContactModal(RU.person(b.dataset.req), meId, render);
+    });
+  }
+
+  render();
+}
+</script>
+</body>
+</html>

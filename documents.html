@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Documents · Ruthly</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<script src="assets/data.js"></script>
+<script src="assets/app.js"></script>
+<script>
+const TYPES = ['Birth certificate', 'Marriage record', 'Death certificate', 'Family letter', 'Old photograph', 'Newspaper cutting', 'Voice testimony', 'Other'];
+const STRENGTH = {
+  government: ['Government record', 'Issued by an authority. Strongest evidence.'],
+  family: ['Family record', 'Kept by the family. Good, but not official.'],
+  testimony: ['Personal testimony', "Somebody's memory. Real evidence, but the weakest kind."]
+};
+
+const ctx = APP.mount('documents.html', 'Documents',
+  `<button class="btn sm" id="addBtn">${APP.icon('plus')}File evidence</button>`);
+
+if (ctx) {
+  const personFilter = APP.qs('person');
+  let strength = 'all';
+
+  function render() {
+    let list = RU.docs();
+    if (personFilter) list = list.filter(d => d.personId === personFilter);
+    if (strength !== 'all') list = list.filter(d => d.strength === strength);
+
+    ctx.main.innerHTML = `
+      <div class="note">${APP.icon('info')}<span>A government certificate and an uncle's memory are both evidence, but they carry different weight. Ruthly labels them separately instead of treating everything as proof.</span></div>
+
+      <div class="spread" style="margin-bottom:14px">
+        <div class="tabs">${[['all', 'Everything'], ['government', 'Government'], ['family', 'Family records'], ['testimony', 'Testimony']]
+          .map(([k, l]) => `<button class="tab ${strength === k ? 'on' : ''}" data-s="${k}">${l}</button>`).join('')}</div>
+        <span class="muted small">${RU.docs().length} items filed</span>
+      </div>
+
+      ${list.length ? `<div class="card pad">${list.map(d => {
+        const p = RU.person(d.personId);
+        const [label, blurb] = STRENGTH[d.strength] || STRENGTH.testimony;
+        return `<div class="feed-i">
+          ${APP.avatar(p, 34)}
+          <div style="flex:1">
+            <p><b>${APP.esc(d.title)}</b></p>
+            <span class="muted tiny">${APP.esc(d.type)}${p ? ' · ' + APP.esc(p.name) : ''} · filed ${APP.fdate(d.addedAt)}</span>
+            <div style="margin-top:5px"><span class="pill ${d.strength === 'testimony' ? 'warn' : ''}" title="${APP.esc(blurb)}">${label}</span></div>
+          </div>
+          <div class="row">
+            ${d.src ? `<a class="btn ghost sm" href="${d.src}" target="_blank" rel="noopener">Open</a>` : '<span class="pill">Not uploaded</span>'}
+            <button class="ibtn" data-del="${d.id}" aria-label="Remove">${APP.icon('trash')}</button>
+          </div></div>`;
+      }).join('')}</div>`
+      : `<div class="card empty"><h3>Nothing filed yet</h3>
+         <p>Certificates, old letters, newspaper cuttings and recorded testimony all belong here.</p>
+         <button class="btn" id="first">File the first one</button></div>`}`;
+
+    ctx.main.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { strength = b.dataset.s; render(); });
+    ctx.main.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { RU.removeDoc(b.dataset.del); APP.toast('Removed.'); render(); });
+    const f = document.getElementById('first');
+    if (f) f.onclick = () => docModal(render);
+  }
+
+  function docModal(after) {
+    APP.modal('File evidence', `
+      <div class="field"><label for="d_t">What is it?</label><input id="d_t" placeholder="e.g. John Okafor — birth certificate"></div>
+      <div class="two">
+        <div class="field"><label for="d_type">Type</label><select id="d_type">${TYPES.map(t => `<option>${t}</option>`).join('')}</select></div>
+        <div class="field"><label for="d_str">How strong is it?</label>
+          <select id="d_str">
+            <option value="government">Government record</option>
+            <option value="family">Family record</option>
+            <option value="testimony" selected>Personal testimony</option>
+          </select></div>
+      </div>
+      <div class="field"><label for="d_who">Who does it concern?</label><select id="d_who">${APP.peopleOptions(personFilter || '')}</select></div>
+      <div class="field"><label for="d_f">Scan or photo (optional)</label><input type="file" id="d_f" accept="image/*"></div>
+      <button class="btn wide" id="d_save">File it</button>
+      <p class="muted tiny" style="margin-bottom:0">Documents are the most sensitive thing in the archive. They are never shown outside the family, and never on a locked profile.</p>`,
+      (wrap, close) => {
+        let src = null;
+        wrap.querySelector('#d_f').onchange = async e => {
+          try { src = await APP.readImage(e.target.files[0], 1300); } catch (err) { APP.toast(err.message, 'bad'); }
+        };
+        wrap.querySelector('#d_save').onclick = () => {
+          const title = wrap.querySelector('#d_t').value.trim();
+          if (!title) { APP.toast('Give it a title.', 'bad'); return; }
+          RU.addDoc({
+            title, type: wrap.querySelector('#d_type').value,
+            strength: wrap.querySelector('#d_str').value,
+            personId: wrap.querySelector('#d_who').value, src
+          });
+          close(); APP.toast('Filed.'); if (after) after();
+        };
+      });
+  }
+
+  document.getElementById('addBtn').onclick = () => docModal(render);
+  render();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DNA · Ruthly</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<script src="assets/data.js"></script>
+<script src="assets/app.js"></script>
+<script>
+const ctx = APP.mount('dna.html', 'DNA');
+if (ctx) {
+  ctx.main.innerHTML = `
+    <div class="card pad" style="text-align:center;padding:38px 22px">
+      <div style="color:var(--green);display:inline-block">${APP.icon('dna')}</div>
+      <h2 style="font-family:var(--serif);font-size:23px;margin:10px 0 6px">Not built, and not soon</h2>
+      <p class="muted small" style="max-width:56ch;margin:0 auto 16px">DNA matching needs labs, sample logistics, and the most sensitive personal data there is. It is the wrong thing for a small team to touch early, and Ruthly works without it.</p>
+      <p class="small" style="max-width:56ch;margin:0 auto 18px">What the archive uses instead is the thing genealogy companies cannot buy: relatives who confirm each other. Two independent confirmations from people who were actually there is real evidence, and it costs nobody a cheek swab.</p>
+      <div class="row" style="justify-content:center">
+        <a class="btn" href="related.html">Work out a relationship from the tree</a>
+        <a class="btn ghost" href="tree.html">Confirm a relationship</a>
+      </div>
+    </div>
+
+    <div class="card pad" style="margin-top:14px">
+      <div class="sec-h"><h2>What would have to be true first</h2></div>
+      <ol style="margin:0;padding-left:19px;font-size:13.5px;color:var(--ink-2)">
+        <li style="margin-bottom:6px">A lab partner willing to work at Nigerian price points.</li>
+        <li style="margin-bottom:6px">A clear answer on who owns a sample and who can delete it.</li>
+        <li style="margin-bottom:6px">A plan for what happens when a test contradicts a recorded relationship — because it will, and families will be hurt by it.</li>
+        <li>Enough paying families that the archive itself is already sustainable.</li>
+      </ol>
+      <p class="muted tiny" style="margin-bottom:0">The third one is the real problem, and it is not technical.</p>
+    </div>`;
+}
+</script>
+</body>
+</html>

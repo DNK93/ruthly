@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ruthly — your family, kept</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<div class="auth">
+  <section class="auth-art">
+    <div class="wm">Ruthly</div>
+    <div>
+      <h2>Record the people who remember, while they still do.</h2>
+      <p>A family archive built around the voices, photographs and stories that usually leave with the elders who held them.</p>
+      <div class="gens">
+        <div><b>1890</b> Obiora, remembered only in stories</div>
+        <div><b>1948</b> John, recorded three months before he died</div>
+        <div><b>1995</b> DNK, who started the archive</div>
+        <div><b>2012</b> Chloe, who will inherit it</div>
+      </div>
+    </div>
+    <p class="tiny" style="color:rgba(255,255,255,.55)">Created by DNK &middot; Idea by DNK</p>
+  </section>
+
+  <section class="auth-form">
+    <div class="auth-box">
+      <div id="pane"></div>
+    </div>
+  </section>
+</div>
+
+<div class="toast-wrap" id="toasts"></div>
+
+<script src="assets/data.js"></script>
+<script src="assets/app.js"></script>
+<script>
+const pane = document.getElementById('pane');
+let mode = 'login';
+
+function render(err){
+  const isLogin = mode === 'login';
+  pane.innerHTML = `
+    <h1>${isLogin ? 'Welcome back' : 'Start your archive'}</h1>
+    <p class="sub">${isLogin ? 'Log in to your family archive.' : 'Create an account. You can invite relatives afterwards.'}</p>
+    ${err ? `<div class="err">${APP.esc(err)}</div>` : ''}
+    ${isLogin ? '' : `<div class="field"><label for="name">Your full name</label><input id="name" autocomplete="name" placeholder="e.g. Daniel Okafor"></div>`}
+    <div class="field"><label for="email">Email</label><input id="email" type="email" autocomplete="email" placeholder="you@example.com"></div>
+    <div class="field"><label for="pw">Password</label><input id="pw" type="password" autocomplete="${isLogin ? 'current-password' : 'new-password'}" placeholder="At least 6 characters"></div>
+    <button class="btn wide" id="go">${isLogin ? 'Log in' : 'Create account'}</button>
+    <div class="swap">${isLogin ? "No account yet?" : 'Already have an account?'}
+      <button id="swap">${isLogin ? 'Create one' : 'Log in'}</button></div>
+    <div class="demo"><b>Try it without signing up:</b> use <b>demo@ruthly.app</b> / <b>ruthly123</b> to open the Okafor family archive.<br><br>
+      This login is a demo. Passwords are kept in your browser in plain text — replace it with real server auth before anyone's family data goes in.</div>`;
+
+  document.getElementById('swap').onclick = () => { mode = isLogin ? 'signup' : 'login'; render(); };
+  document.getElementById('go').onclick = submit;
+  pane.querySelectorAll('input').forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter') submit(); }));
+}
+
+function submit(){
+  const email = document.getElementById('email').value;
+  const pw = document.getElementById('pw').value;
+  if (mode === 'login'){
+    const r = RU.login(email, pw);
+    if (r.error) return render(r.error);
+  } else {
+    const name = document.getElementById('name').value;
+    const r = RU.signup(name, email, pw);
+    if (r.error) return render(r.error);
+  }
+  location.href = 'dashboard.html';
+}
+
+// Seed the demo account once so there is always a way in.
+(function(){
+  if (!RU.accounts().some(a => a.email === 'demo@ruthly.app')){
+    RU.accounts().push({ id:'a_demo', name:'DNK', email:'demo@ruthly.app', password:'ruthly123', personId:'p_dnk', role:'head', joined:'2024-05-01T09:00:00.000Z' });
+    RU.save();
+  }
+})();
+
+if (RU.session()) location.href = 'dashboard.html';
+else render();
+</script>
+</body>
+</html>

@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Profile · Ruthly</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<script src="assets/data.js"></script>
+<script src="assets/app.js"></script>
+<script src="assets/forms.js"></script>
+<script>
+const ctx = APP.mount('tree.html', 'Profile');
+if (ctx) {
+  const meId = ctx.session.personId;
+  const id = APP.qs('id') || meId;
+  let tab = 'about';
+
+  function render() {
+    const p = RU.person(id);
+    if (!p) {
+      ctx.main.innerHTML = `<div class="card empty"><h3>That person is not in the archive</h3>
+        <p>They may have been removed.</p><a class="btn ghost" href="tree.html">Back to the tree</a></div>`;
+      return;
+    }
+    const isMe = p.id === meId;
+    const locked = RU.isLocked(p) && !isMe;
+    const dead = RU.isDeceased(p);
+    const minor = RU.isMinor(p);
+    const rel = isMe ? null : APP.relate(meId, p.id);
+
+    /* Locked = a name and a relationship line, nothing behind it. */
+    if (locked) {
+      ctx.main.innerHTML = `
+        <div class="card phead">
+          <div>${APP.avatar(p, 88)}</div>
+          <div>
+            <h2>${APP.esc(p.name)}</h2>
+            <div class="row wrap" style="margin-top:8px">${APP.vbadge(p.verification)}
+              <span class="pill warn">${APP.icon('lock')}Profile locked</span>
+              ${minor ? '<span class="pill">Under 18 · guardian holds the key</span>' : ''}</div>
+            <div class="pmeta">${rel && rel.label ? '<div><b>' + APP.esc(rel.label) + '</b> of yours — ' + APP.esc(rel.note || '') + '</div>' : ''}</div>
+          </div>
+        </div>
+        <div class="lockbox" style="margin-top:14px">${APP.icon('lock')}
+          <span><b>Nothing behind this profile is readable yet.</b> ${APP.esc(p.name)} is living and has not claimed it, so the archive holds only a name and a relationship line. No dates, no photos, no stories, no contact details. That stays true until they log in and claim it themselves${minor ? ', or a guardian consents on their behalf' : ''}.</span></div>
+        <div class="row" style="margin-top:14px">
+          <button class="btn" id="req">${APP.icon('link')}Request contact</button>
+          <a class="btn ghost" href="related.html?a=${meId}&b=${p.id}">See how you are related</a>
+        </div>`;
+      document.getElementById('req').onclick = () => requestContactModal(p, meId, render);
+      return;
+    }
+
+    const parents = RU.parentsOf(p.id), kids = RU.childrenOf(p.id), sps = RU.spousesOf(p.id), sibs = RU.siblingsOf(p.id);
+    const photos = RU.mediaFor(p.id);
+    const stories = RU.stories().filter(s => s.personId === p.id);
+    const docs = RU.docs().filter(d => d.personId === p.id);
+    const tl = RU.timeline().filter(e => e.personId === p.id);
+    const t18 = minor ? RU.turns18(p) : null;
+
+    const relGroup = (label, items) => items.length ? `<div class="rg"><b>${label}</b>${items.map(x =>
+      `<a href="profile.html?id=${x.person.id}" style="color:var(--green-d)">${APP.esc(x.person.name)}</a>${x.rel && x.rel.subtype !== 'biological' ? ' <span class="muted tiny">(' + x.rel.subtype + ')</span>' : ''}`
+    ).join(', ')}</div>` : '';
+
+    ctx.main.innerHTML = `
+      <div class="card phead">
+        <div style="text-align:center">
+          ${APP.avatar(p, 118)}
+          ${isMe ? `<button class="btn ghost sm" id="pic" style="margin-top:9px">Change photo</button><input type="file" id="picf" accept="image/*" hidden>` : ''}
+        </div>
+        <div>
+          <h2>${APP.esc(p.name)}</h2>
+          <div class="row wrap" style="margin-top:7px">
+            ${APP.vbadge(p.verification)}
+            ${dead ? '<span class="pill dead">In the archive</span>' : '<span class="pill">Living</span>'}
+            ${minor ? '<span class="pill warn">Under 18</span>' : ''}
+            ${p.claimed ? '<span class="pill">Profile claimed</span>' : ''}
+          </div>
+          <div class="pmeta">
+            ${p.birthDate ? `<div>Born ${APP.fdate(p.birthDate)}${p.birthPlace ? ' · ' + APP.esc(p.birthPlace) : ''}</div>` : ''}
+            ${p.deathDate ? `<div>Died ${APP.fdate(p.deathDate)}${RU.age(p) !== null ? ' (' + RU.age(p) + ' years)' : ''}${p.deathPlace ? ' · ' + APP.esc(p.deathPlace) : ''}</div>` : ''}
+            ${!dead && RU.age(p) !== null ? `<div>${RU.age(p)} years old</div>` : ''}
+            ${rel && rel.label ? `<div><b>${APP.esc(rel.label)}</b> of yours</div>` : ''}
+          </div>
+          ${p.bio ? `<p class="pquote">${APP.esc(p.bio)}</p>` : ''}
+        </div>
+        <div class="relbox">
+          <h4>Relationships</h4>
+          ${relGroup('Parents', parents)}
+          ${relGroup('Married to', sps)}
+          ${relGroup('Children', kids)}
+          ${sibs.length ? `<div class="rg"><b>Siblings</b>${sibs.map(s => `<a href="profile.html?id=${s.id}" style="color:var(--green-d)">${APP.esc(s.name)}</a>`).join(', ')}</div>` : ''}
+          <div class="rg"><b>Generation</b>${RU.generationOf(p.id)}</div>
+          <div class="row" style="margin-top:10px;flex-wrap:wrap">
+            ${isMe ? `<button class="btn sm" id="edit">Edit profile</button>` :
+              (!dead ? `<button class="btn sm" id="req">Request contact</button>` : '')}
+            <a class="btn ghost sm" href="related.html?a=${meId}&b=${p.id}">How we're related</a>
+          </div>
+        </div>
+      </div>
+
+      ${minor && p.consent ? `<div class="note" style="margin-top:14px">${APP.icon('info')}<span>
+        <b>Consent on file.</b> ${APP.esc(p.consent.byName)} consented on ${APP.fdate(p.consent.at)}${p.consent.childAgreed ? ', and ' + APP.esc(p.name) + ' agreed as well' : ' (the child has not been asked yet)'}.
+        Control of this profile passes to ${APP.esc(p.name)} on ${APP.fdate(t18)}.</span></div>` : ''}
+      ${minor && !p.consent ? `<div class="note" style="margin-top:14px">${APP.icon('info')}<span><b>No guardian consent recorded.</b> A parent or guardian has to consent before details are added for someone under 18.
+        <button class="btn ghost sm" id="gnow" style="margin-left:8px">Record consent</button></span></div>` : ''}
+
+      <div class="tabs" style="margin:16px 0 12px">
+        ${[['about', 'About'], ['family', 'Family'], ['gallery', 'Gallery (' + photos.length + ')'], ['stories', 'Stories (' + stories.length + ')'], ['timeline', 'Timeline'], ['docs', 'Documents (' + docs.length + ')']]
+          .map(([k, l]) => `<button class="tab ${tab === k ? 'on' : ''}" data-t="${k}">${l}</button>`).join('')}
+      </div>
+      <div id="tabbody"></div>`;
+
+    const tb = document.getElementById('tabbody');
+    if (tab === 'about') {
+      tb.innerHTML = `<div class="two-col">
+        <div class="card pad">
+          <div class="sec-h"><h2>About</h2></div>
+          <p style="margin-top:0;font-size:13.5px">${p.bio ? APP.esc(p.bio) : '<span class="muted">Nothing written yet. Whoever remembers this person best should be the one to write it.</span>'}</p>
+        </div>
+        <div class="card pad">
+          <div class="sec-h"><h2>Quick facts</h2></div>
+          <div class="facts">
+            ${p.nickname ? `<div class="fact"><b>Also known as</b>${APP.esc(p.nickname)}</div>` : ''}
+            ${p.occupation ? `<div class="fact"><b>Occupation</b>${APP.esc(p.occupation)}</div>` : ''}
+            ${p.education ? `<div class="fact"><b>Education</b>${APP.esc(p.education)}</div>` : ''}
+            ${p.residence ? `<div class="fact"><b>Residence</b>${APP.esc(p.residence)}</div>` : ''}
+            ${sps.length && sps[0].rel.startYear ? `<div class="fact"><b>Married</b>${sps[0].rel.startYear}${sps[0].rel.status === 'divorced' ? '–' + (sps[0].rel.endYear || '?') + ', divorced' : ''}</div>` : ''}
+            ${!p.nickname && !p.occupation && !p.education && !p.residence ? '<span class="muted small">No facts recorded yet.</span>' : ''}
+          </div>
+        </div></div>`;
+    }
+    if (tab === 'family') {
+      const card = (label, list) => `<div class="card pad" style="margin-bottom:12px">
+        <div class="sec-h"><h2>${label}</h2></div>
+        ${list.length ? `<div class="row wrap">${list.map(x => {
+          const q = x.person || x;
+          const r = x.rel;
+          return `<a class="pnode" href="profile.html?id=${q.id}">${APP.avatar(q, 34)}
+            <div><b>${APP.esc(q.name)}</b><span>${APP.years(q) || (RU.isDeceased(q) ? '' : 'living')}${r && r.subtype !== 'biological' ? ' · ' + r.subtype : ''}${r && r.status === 'divorced' ? ' · divorced ' + (r.endYear || '') : ''}</span></div></a>`;
+        }).join('')}</div>` : '<span class="muted small">None recorded.</span>'}</div>`;
+      tb.innerHTML = card('Parents', parents) + card('Married to', sps) + card('Siblings', sibs) + card('Children', kids);
+    }
+    if (tab === 'gallery') {
+      tb.innerHTML = photos.length
+        ? `<div class="photos">${photos.map(m => `<div class="ph"><img src="${m.src}" alt="${APP.esc(m.title || p.name)}">${m.title ? `<div class="cap">${APP.esc(m.title)}</div>` : ''}</div>`).join('')}</div>`
+        : `<div class="card empty"><h3>No photographs of ${APP.esc(p.name)} yet</h3>
+           <p>${dead ? 'Someone in the family probably has one in a box or on an old phone.' : 'Add one from the gallery and attach it to this profile.'}</p>
+           <a class="btn ghost" href="gallery.html?person=${p.id}">Open gallery</a></div>`;
+    }
+    if (tab === 'stories') {
+      tb.innerHTML = stories.length
+        ? stories.map(s => `<div class="card pad" style="margin-bottom:12px">
+            <div class="spread"><h2 style="font-size:15px">${APP.esc(s.title)}</h2>
+            <span class="pill">${s.kind === 'message' ? 'Message to descendants' : 'Story'}</span></div>
+            <p style="font-size:13.5px">${APP.esc(s.body)}</p>
+            <span class="muted tiny">Recorded by ${APP.esc(s.author || 'a relative')} · ${APP.fdate(s.addedAt)}</span></div>`).join('')
+        : `<div class="card empty"><h3>Nothing recorded yet</h3>
+           <p>${dead ? 'This is the part that cannot be added later.' : 'Ask them while you can.'}</p>
+           <a class="btn ghost" href="stories.html?person=${p.id}">Add a story</a></div>`;
+    }
+    if (tab === 'timeline') {
+      tb.innerHTML = tl.length ? `<div class="card pad"><div class="tl">${tl.map(e => `
+        <div class="tl-i"><div class="tl-y">${new Date(e.date).getFullYear()}</div>
+        <div class="tl-rail"><div class="tl-dot ${e.kind}"></div></div>
+        <div class="tl-body"><b>${APP.esc(e.title)}</b><span>${APP.fdate(e.date)}${e.place ? ' · ' + APP.esc(e.place) : ''}</span></div></div>`).join('')}</div></div>`
+        : '<div class="card empty"><p>No dated events for this person yet.</p></div>';
+    }
+    if (tab === 'docs') {
+      tb.innerHTML = docs.length
+        ? `<div class="card pad">${docs.map(d => `<div class="feed-i"><div style="flex:1">
+            <p><b>${APP.esc(d.title)}</b></p><span class="muted tiny">${APP.esc(d.type)} · ${
+              d.strength === 'government' ? 'Government record' : d.strength === 'family' ? 'Family record' : 'Personal testimony'}</span></div>
+            ${d.src ? `<a class="btn ghost sm" href="${d.src}" target="_blank" rel="noopener">Open</a>` : '<span class="pill">Not uploaded</span>'}</div>`).join('')}</div>
+           <p class="muted tiny">A government record and somebody's memory are both evidence, but they are not the same weight. Ruthly keeps them labelled differently on purpose.</p>`
+        : `<div class="card empty"><h3>No evidence filed</h3><p>Certificates, letters, old photographs and recorded testimony all count.</p>
+           <a class="btn ghost" href="documents.html?person=${p.id}">File evidence</a></div>`;
+    }
+
+    ctx.main.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { tab = b.dataset.t; render(); });
+    const req = document.getElementById('req');
+    if (req) req.onclick = () => requestContactModal(p, meId, render);
+    const gnow = document.getElementById('gnow');
+    if (gnow) gnow.onclick = () => guardianModal(p, render);
+    const editBtn = document.getElementById('edit');
+    if (editBtn) editBtn.onclick = () => editModal(p, render);
+    const pic = document.getElementById('pic');
+    if (pic) {
+      const f = document.getElementById('picf');
+      pic.onclick = () => f.click();
+      f.onchange = async () => {
+        try {
+          const src = await APP.readImage(f.files[0], 500);
+          RU.updatePerson(p.id, { photo: src });
+          if (!RU.save()) APP.toast('Browser storage is full — remove some photos.', 'bad');
+          else APP.toast('Photo updated.');
+          render();
+        } catch (e) { APP.toast(e.message, 'bad'); }
+      };
+    }
+  }
+
+  function editModal(p, after) {
+    const body = `
+      <div class="field"><label for="e_name">Full name</label><input id="e_name" value="${APP.esc(p.name)}"></div>
+      <div class="two">
+        <div class="field"><label for="e_nick">Also known as</label><input id="e_nick" value="${APP.esc(p.nickname)}"></div>
+        <div class="field"><label for="e_occ">Occupation</label><input id="e_occ" value="${APP.esc(p.occupation)}"></div>
+      </div>
+      <div class="two">
+        <div class="field"><label for="e_b">Date of birth</label><input id="e_b" type="date" value="${p.birthDate}"></div>
+        <div class="field"><label for="e_bp">Place of birth</label><input id="e_bp" value="${APP.esc(p.birthPlace)}"></div>
+      </div>
+      <div class="two">
+        <div class="field"><label for="e_edu">Education</label><input id="e_edu" value="${APP.esc(p.education)}"></div>
+        <div class="field"><label for="e_res">Residence</label><input id="e_res" value="${APP.esc(p.residence)}"></div>
+      </div>
+      <div class="field"><label for="e_bio">About</label><textarea id="e_bio">${APP.esc(p.bio)}</textarea></div>
+      <button class="btn wide" id="e_save">Save changes</button>`;
+    APP.modal('Edit profile', body, (wrap, close) => {
+      wrap.querySelector('#e_save').onclick = () => {
+        RU.updatePerson(p.id, {
+          name: wrap.querySelector('#e_name').value.trim() || p.name,
+          nickname: wrap.querySelector('#e_nick').value.trim(),
+          occupation: wrap.querySelector('#e_occ').value.trim(),
+          birthDate: wrap.querySelector('#e_b').value,
+          birthPlace: wrap.querySelector('#e_bp').value.trim(),
+          education: wrap.querySelector('#e_edu').value.trim(),
+          residence: wrap.querySelector('#e_res').value.trim(),
+          bio: wrap.querySelector('#e_bio').value.trim()
+        });
+        close(); APP.toast('Profile saved.'); if (after) after();
+      };
+    });
+  }
+
+  render();
+}
+</script>
+</body>
+</html>
